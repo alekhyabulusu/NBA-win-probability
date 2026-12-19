@@ -221,3 +221,31 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# ---- Project-specific ----
+# The Python template ignores lib/, but Next.js keeps code in web/lib/
+!web/lib/
+
+# Data: DuckDB files, raw API cache, processed outputs (rebuild with scripts)
+data/raw/*
+data/processed/*
+!data/raw/.gitkeep
+!data/processed/.gitkeep
+*.duckdb
+*.duckdb.wal
+*.parquet
+
+# Node / Next.js / Vercel
+node_modules/
+.next/
+out/
+.vercel/
+*.tsbuildinfo
+next-env.d.ts
+.env*.local
+npm-debug.log*
+
+# OS / editors
+.DS_Store
+.vscode/
+.idea/
