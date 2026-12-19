@@ -4,7 +4,7 @@ Live, calibrated win probabilities for NBA games, with uncertainty bands, scored
 
 > 🚧 Work in progress. See the [roadmap](docs/ROADMAP.md) for the six-week plan.
 
-## What it does (planned)
+## What it does
 
 - **Model:** final margin is modelled as a normal distribution whose mean combines the current lead, the pregame Elo edge scaled by time remaining, and a possession effect. Its variance grows with time remaining. Win probability is `P(margin > 0)`.
 - **Live app:** a Next.js dashboard on Vercel showing tonight's games, each with a win-probability chart and uncertainty band.
