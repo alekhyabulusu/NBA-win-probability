@@ -1,0 +1,13 @@
+# Week 1: ingestion and exploration
+nba_api>=1.5
+duckdb>=1.0
+pandas>=2.2
+requests>=2.31
+tenacity>=8.2
+tqdm>=4.66
+jupyter
+matplotlib
+# Week 2-3: modelling (uncomment as needed)
+# scikit-learn
+# scipy
+# lightgbm
