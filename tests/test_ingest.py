@@ -45,8 +45,9 @@ def pbp(game_id, final_home, final_away):
                shotResult="Made", shotValue=2, personId=99, playerName="Tatum"),
         action(3, clock="PT11M20.00S", teamId=2, teamTricode="NYK", location="v",
                actionType="Missed Shot", isFieldGoal=1, shotResult="Missed", shotValue=3),
-        action(4, period=4, clock="PT00M00.00S", home=str(final_home), away=str(final_away),
-               subType="end"),
+        # last scoring play carries the final score
+        action(4, period=4, clock="PT00M01.00S", home=str(final_home), away=str(final_away),
+               actionType="Free Throw", subType="Free Throw 2 of 2"),
     ]}}
 
 
@@ -152,3 +153,39 @@ def test_score_mismatch_detected(make_ingestor):
     ing = make_ingestor(api)
     ing.run(["2024-25"], ["Regular Season"])
     assert list(ingest.score_mismatches(ing.con)["game_id"]) == ["0022400002"]
+
+
+def load_one(make_ingestor, actions):
+    """Load game 0022400001 (box score 132-109) with the given actions only."""
+    api = FakeApi()
+    api.game_list = lambda s, t: game_list(GAME_LIST["resultSets"][0]["rowSet"][:2])
+    api.pbp = lambda gid: {"game": {"gameId": gid, "actions": actions}}
+    ing = make_ingestor(api)
+    ing.run(["2024-25"], ["Regular Season"])
+    return ing.con
+
+
+def test_score_check_orders_by_action_id_not_action_number(make_ingestor):
+    # A 1st-quarter replay review entered at the end of the game: highest
+    # action_number, but an early action_id and the score from that time.
+    con = load_one(make_ingestor, [
+        action(1),
+        action(900, home="13", away="15", actionId=50,
+               actionType="Instant Replay", subType="Replay Center"),
+        action(800, period=4, clock="PT00M01.00S", home="132", away="109", actionId=600,
+               actionType="Made Shot"),
+        action(801, period=4, clock="PT00M00.00S", home="132", away="109", actionId=601,
+               subType="end"),
+    ])
+    assert ingest.score_mismatches(con).empty
+
+
+def test_score_check_ignores_stale_score_on_period_end_row(make_ingestor):
+    # Feed glitch: the end-of-game row repeats the halftime score.
+    con = load_one(make_ingestor, [
+        action(1),
+        action(2, period=4, clock="PT00M01.00S", home="132", away="109",
+               actionType="Made Shot"),
+        action(3, period=4, clock="PT00M00.00S", home="60", away="55", subType="end"),
+    ])
+    assert ingest.score_mismatches(con).empty
