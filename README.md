@@ -27,8 +27,27 @@ web/           Next.js app deployed to Vercel
 
 ```bash
 python -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt
+pip install -r requirements.txt pytest
+pip install -e .
+pytest
 ```
+
+### Ingest games and play-by-play
+
+```bash
+python -m nbawp.ingest --limit 25    # quick check
+python -m nbawp.ingest               # full backfill: 2022-23 to 2025-26 regular seasons, ~1 hour
+```
+
+Data comes from stats.nba.com (LeagueGameFinder for game lists, PlayByPlayV3 for play-by-play). Raw responses are cached as gzipped JSON in `data/raw/`, and tables go to `data/nba.duckdb`:
+
+| Table | Contents |
+|-------|----------|
+| `games` | one row per finished game: date, home/away teams, final score, `home_win` |
+| `pbp` | one row per play-by-play action; scores are only set on scoring plays |
+| `ingest_failures` | games whose fetch failed; rerunning the command retries them |
+
+Reruns skip games already loaded. Use `--seasons`, `--season-types Playoffs`, `--force` (reload from cache) and `--refresh-games` (refetch game lists for an in-progress season) as needed; `--help` lists everything.
 
 ## Results
 
