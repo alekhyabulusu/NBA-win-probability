@@ -49,6 +49,22 @@ Data comes from stats.nba.com (LeagueGameFinder for game lists, PlayByPlayV3 for
 
 Reruns skip games already loaded. Use `--seasons`, `--season-types Playoffs`, `--force` (reload from cache) and `--refresh-games` (refetch game lists for an in-progress season) as needed; `--help` lists everything.
 
+### Build game states
+
+```bash
+python -m nbawp.game_state           # about 2 seconds for 4,920 games
+```
+
+This builds the `game_states` table: one row per play with the state after it. That covers score difference (home minus away), seconds remaining, quarter, possession (1 home, -1 away, 0 unknown), the teams, and the final margin and result. It uses only the current and earlier plays, so the same rules work on a live game.
+
+Things the play-by-play feed gets in the way, and how they're handled:
+- Plays are ordered by `action_id`; `action_number` puts late-logged plays such as replay reviews out of order.
+- Scores come only from made shots and made free throws, since replay and end-of-period rows sometimes carry stale scores.
+- Steals usually appear as untyped "X STEAL" rows with no turnover row, so a steal gives the ball to the stealing team.
+- Misses are detected by a leading `MISS ` (capitals and a space), so made free throws by Yves Missi aren't read as misses.
+
+The build checks itself. Final states match the box score in all 4,920 games, and possession is right before 99.93% of shots and turnovers, unknown 2.1% of the time (mostly right after a tip-off).
+
 ## Results
 
 _Coming in Week 2._
