@@ -65,6 +65,14 @@ Things the play-by-play feed gets in the way, and how they're handled:
 
 The build checks itself. Final states match the box score in all 4,920 games, and possession is right before 99.93% of shots and turnovers, unknown 2.1% of the time (mostly right after a tip-off).
 
+### Web app
+
+```bash
+cd web && npm install && npm run dev
+```
+
+`GET /api/scoreboard` returns today's games from `cdn.nba.com`, or from `stats.nba.com` if the CDN refuses; add `?probe=1` to see which sources answer. See [web/README.md](web/README.md) for the API and Vercel deploy steps.
+
 ## Results
 
 _Coming in Week 2._
