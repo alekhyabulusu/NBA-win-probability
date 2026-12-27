@@ -60,12 +60,19 @@ CREATE TABLE IF NOT EXISTS games (
 );
 
 -- One row per play-by-play action, kept close to the raw PlayByPlayV3 feed.
--- score_home/score_away are only filled on scoring actions; forward-fill them
--- when building game states.
+--
+-- Order plays by action_id, not action_number. Actions entered late (replay
+-- reviews, substitutions) get a high action_number but keep the action_id of
+-- when they happened.
+--
+-- score_home/score_away are filled on scoring plays ('Made Shot', made
+-- 'Free Throw') and also on some 'period' and 'Instant Replay' rows, where the
+-- feed occasionally carries a stale score. Take scores from scoring plays only
+-- and forward-fill them when building game states.
 CREATE TABLE IF NOT EXISTS pbp (
     game_id        VARCHAR NOT NULL,
     action_number  INTEGER NOT NULL,
-    action_id      INTEGER,
+    action_id      INTEGER,           -- chronological order within the game
     period         INTEGER NOT NULL,
     clock          VARCHAR,           -- ISO 8601 duration left in the period, e.g. 'PT11M43.00S'
     team_id        BIGINT,
@@ -90,6 +97,9 @@ CREATE TABLE IF NOT EXISTS ingest_failures (
     failed_at  TIMESTAMP DEFAULT current_timestamp
 );
 """
+
+# The only action types whose score_home/score_away can be trusted.
+SCORING_ACTION_TYPES = ("Made Shot", "Free Throw")
 
 PBP_COLUMNS = [
     "game_id", "action_number", "action_id", "period", "clock", "team_id",
@@ -380,13 +390,18 @@ class Ingestor:
 
 
 def score_mismatches(con: duckdb.DuckDBPyConnection) -> pd.DataFrame:
-    """Games whose last play-by-play score disagrees with the box score."""
-    return con.execute("""
+    """Games whose final score from scoring plays disagrees with the box score.
+
+    Uses the last scoring play in action_id order; see the notes on the pbp table.
+    """
+    return con.execute(f"""
         WITH last_score AS (
             SELECT game_id,
-                   arg_max(score_home, action_number) AS pbp_home,
-                   arg_max(score_away, action_number) AS pbp_away
-            FROM pbp WHERE score_home IS NOT NULL
+                   arg_max(score_home, action_id) AS pbp_home,
+                   arg_max(score_away, action_id) AS pbp_away
+            FROM pbp
+            WHERE score_home IS NOT NULL
+              AND action_type IN {SCORING_ACTION_TYPES}
             GROUP BY game_id
         )
         SELECT g.game_id, g.home_pts, l.pbp_home, g.away_pts, l.pbp_away
