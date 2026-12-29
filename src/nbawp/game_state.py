@@ -19,8 +19,13 @@ rules can run on a live game.
 
 Rules, following the notes on the ``pbp`` table:
 - Plays are ordered by action_id.
-- Scores come only from scoring plays (made shots and made free throws) and are
-  carried forward; the game starts at 0-0.
+- Scores are the running sum of each team's points: a made shot adds its
+  shot_value (2 or 3), a made free throw adds 1, and the game starts at 0-0. The
+  feed's own score_home/score_away columns are not used, because they have
+  glitches that a sum is immune to: free throws at the same moment listed out of
+  order (29 games), a free throw briefly reporting a reset score such as 1-0
+  (3 games), and a stretch of inflated scores (105-100 when it was 53-61, in
+  0022200107). Summed points match the box score in all 4,920 games.
 - Possession after a play, by the team on the play (``location``: 'h' or 'v'):
     made shot                         -> other team
     missed shot                       -> shooting team (until the rebound)
@@ -51,7 +56,7 @@ from pathlib import Path
 import duckdb
 import pandas as pd
 
-from nbawp.ingest import DEFAULT_DB, SCORING_ACTION_TYPES
+from nbawp.ingest import DEFAULT_DB
 
 log = logging.getLogger("nbawp.game_state")
 
@@ -84,10 +89,13 @@ _POSSESSION_EFFECT = """
     END
 """
 
-_SCORING = f"""
-    action_type IN {SCORING_ACTION_TYPES}
-    AND score_home IS NOT NULL
-    AND NOT (action_type = 'Free Throw' AND description LIKE 'MISS %')
+# Points scored on a single play, from its own fields only.
+_POINTS = """
+    CASE
+        WHEN action_type = 'Made Shot' THEN coalesce(shot_value, 0)
+        WHEN action_type = 'Free Throw' AND description NOT LIKE 'MISS %' THEN 1
+        ELSE 0
+    END
 """
 
 BUILD_SQL = f"""
@@ -104,16 +112,16 @@ WITH plays AS (
 effects AS (
     SELECT *,
         {_POSSESSION_EFFECT} AS possession_effect,
-        CASE WHEN {_SCORING} THEN score_home END AS scored_home,
-        CASE WHEN {_SCORING} THEN score_away END AS scored_away
+        CASE WHEN location = 'h' THEN {_POINTS} ELSE 0 END AS points_home,
+        CASE WHEN location = 'v' THEN {_POINTS} ELSE 0 END AS points_away
     FROM plays
 ),
 carried AS (
     SELECT *,
         row_number() OVER w AS seq,
         last_value(possession_effect IGNORE NULLS) OVER w AS possession_side,
-        coalesce(last_value(scored_home IGNORE NULLS) OVER w, 0) AS home_score,
-        coalesce(last_value(scored_away IGNORE NULLS) OVER w, 0) AS away_score
+        sum(points_home) OVER w AS home_score,
+        sum(points_away) OVER w AS away_score
     FROM effects
     WINDOW w AS (PARTITION BY game_id ORDER BY action_id, action_number
                  ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW)

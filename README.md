@@ -59,11 +59,21 @@ This builds the `game_states` table: one row per play with the state after it. T
 
 Things the play-by-play feed gets in the way, and how they're handled:
 - Plays are ordered by `action_id`; `action_number` puts late-logged plays such as replay reviews out of order.
-- Scores come only from made shots and made free throws, since replay and end-of-period rows sometimes carry stale scores.
+- Scores are the running sum of each play's points (a made shot's value, or 1 per made free throw). The feed's own running score has glitches: stale scores on replay and end-of-period rows, free throws out of order, brief resets, and one stretch of inflated scores. The summed points match the box score in every game.
 - Steals usually appear as untyped "X STEAL" rows with no turnover row, so a steal gives the ball to the stealing team.
 - Misses are detected by a leading `MISS ` (capitals and a space), so made free throws by Yves Missi aren't read as misses.
 
 The build checks itself. Final states match the box score in all 4,920 games, and possession is right before 99.93% of shots and turnovers, unknown 2.1% of the time (mostly right after a tip-off).
+
+### Exploration
+
+[notebooks/01_exploration.ipynb](notebooks/01_exploration.ipynb) checks the data and looks at comebacks. Some findings:
+- Down 10 at halftime, the trailing team wins 24% of the time; with 5 minutes left, 4%.
+- Home court is worth about 2 points.
+- The spread of the remaining margin follows √time until the last few minutes, when it stays wider.
+- With a minute left and a 1-point lead, having the ball lifts the leader's chance from 54% to 70%.
+
+The notebook is saved with its outputs. To rerun it: `jupyter nbconvert --to notebook --execute --inplace notebooks/01_exploration.ipynb`.
 
 ### Web app
 
