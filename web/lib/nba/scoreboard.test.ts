@@ -186,6 +186,14 @@ describe("getScoreboard", () => {
     expect(r.attempts.map((a) => a.source)).toEqual(["espn"]);
   });
 
+  it("fills gameDate with the requested date when ESPN leaves out `day`", async () => {
+    // ESPN only includes `day` when no date is requested, and we always request one.
+    const { day: _day, ...withoutDay } = ESPN_RAW; // eslint-disable-line @typescript-eslint/no-unused-vars
+    const r = await getScoreboard({ now, fetcher: fakeFetch({ "espn.com": json(withoutDay) }),
+      sources: ["espn"] });
+    expect(r.gameDate).toBe("2026-12-27");
+  });
+
   it("reports network errors and bad bodies when nothing works", async () => {
     const r = await getScoreboard({ now, fetcher: fakeFetch({ "cdn.nba.com": json({ nope: 1 }) }) });
     expect(r.source).toBeNull();

@@ -233,7 +233,10 @@ export async function getScoreboard(
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const parsed = normalize(await res.json());
       attempts.push({ source, ok: true, httpStatus, ms: Date.now() - started });
-      if (!result.source) result = { source, ...parsed, attempts };
+      if (!result.source) {
+        // ESPN leaves out `day` when a date is requested; fall back to the date we asked for.
+        result = { source, games: parsed.games, gameDate: parsed.gameDate || date, attempts };
+      }
     } catch (e) {
       const error = e instanceof Error ? `${e.name}: ${e.message}` : String(e);
       attempts.push({ source, ok: false, httpStatus, ms: Date.now() - started, error });
