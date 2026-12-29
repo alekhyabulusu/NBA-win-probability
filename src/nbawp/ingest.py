@@ -67,8 +67,10 @@ CREATE TABLE IF NOT EXISTS games (
 --
 -- score_home/score_away are filled on scoring plays ('Made Shot', made
 -- 'Free Throw') and also on some 'period' and 'Instant Replay' rows, where the
--- feed occasionally carries a stale score. Take scores from scoring plays only
--- and forward-fill them when building game states.
+-- feed occasionally carries a stale score. Even on scoring plays they have
+-- glitches (out-of-order free throws, brief resets, inflated stretches), so
+-- game_states sums each play's points (shot_value, or 1 per made free throw)
+-- instead; that sum matches the box score in every game.
 CREATE TABLE IF NOT EXISTS pbp (
     game_id        VARCHAR NOT NULL,
     action_number  INTEGER NOT NULL,

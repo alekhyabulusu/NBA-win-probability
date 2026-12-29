@@ -12,13 +12,13 @@ HOME, AWAY = 1, -1
 
 
 def act(n, action_type="", loc="", period=1, clock="PT12M00.00S", sub="", desc="",
-        home=None, away=None, action_id=None):
+        home=None, away=None, action_id=None, value=0):
     return {"actionNumber": n, "actionId": action_id or n, "period": period, "clock": clock,
             "teamId": 0, "teamTricode": "", "location": loc, "actionType": action_type,
             "subType": sub, "description": desc,
             "scoreHome": "" if home is None else str(home),
             "scoreAway": "" if away is None else str(away),
-            "isFieldGoal": 0, "shotResult": "", "shotValue": 0, "personId": 0, "playerName": ""}
+            "isFieldGoal": 0, "shotResult": "", "shotValue": value, "personId": 0, "playerName": ""}
 
 
 def build_con(tmp_path, actions, home_pts=100, away_pts=90):
@@ -50,24 +50,29 @@ def test_clock_and_seconds_remaining(tmp_path):
     assert s["is_overtime"].tolist() == [False, False, False, True]
 
 
-def test_scores_come_from_scoring_plays_in_action_id_order(tmp_path):
+def test_scores_are_summed_points_and_ignore_feed_scores(tmp_path):
     con = build_con(tmp_path, [
         act(1, "period", sub="start"),
-        act(2, "Made Shot", "h", home=2, away=0),
-        # replay review logged late: high action number, early action id, old score
+        act(2, "Made Shot", "h", value=3, home=3, away=0),
+        # replay review logged late with an old score
         act(900, "Instant Replay", action_id=3, home=0, away=0),
         act(4, "Free Throw", "v", sub="Free Throw 1 of 2", desc="MISS Brunson Free Throw 1 of 2"),
         # a player named Missi: a made free throw, not a miss
         act(5, "Free Throw", "v", sub="Free Throw 2 of 2", desc="Missi Free Throw 2 of 2 (1 PTS)",
-            home=2, away=1),
+            home=3, away=1),
+        # feed glitch: a made shot reporting an inflated score
+        act(6, "Made Shot", "v", value=2, home=105, away=100),
+        # feed glitch: a free throw reporting a reset score
+        act(7, "Free Throw", "h", sub="Free Throw 1 of 1", desc="Tatum Free Throw 1 of 1",
+            home=1, away=0),
         # end-of-period row with a stale score
-        act(6, "period", sub="end", home=60, away=55),
-    ], home_pts=2, away_pts=1)
+        act(8, "period", sub="end", home=60, away=55),
+    ], home_pts=4, away_pts=3)
     s = con.execute("SELECT * FROM game_states ORDER BY seq").df()
-    assert s["action_id"].tolist() == [1, 2, 3, 4, 5, 6]
-    assert s["home_score"].tolist() == [0, 2, 2, 2, 2, 2]
-    assert s["away_score"].tolist() == [0, 0, 0, 0, 1, 1]
-    assert s["score_diff"].tolist() == [0, 2, 2, 2, 1, 1]
+    assert s["action_id"].tolist() == [1, 2, 3, 4, 5, 6, 7, 8]
+    assert s["home_score"].tolist() == [0, 3, 3, 3, 3, 3, 4, 4]
+    assert s["away_score"].tolist() == [0, 0, 0, 0, 1, 3, 3, 3]
+    assert s["score_diff"].tolist() == [0, 3, 3, 3, 2, 0, 1, 1]
     assert game_state.final_score_mismatches(con).empty
 
 
