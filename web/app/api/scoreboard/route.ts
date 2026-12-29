@@ -1,11 +1,12 @@
 import { connection } from "next/server";
 
-import { getScoreboard, type SourceName } from "@/lib/nba/scoreboard";
+import { DEFAULT_SOURCES, getScoreboard, type SourceName } from "@/lib/nba/scoreboard";
 
 /**
- * GET /api/scoreboard           today's games from the first NBA source that answers
- * GET /api/scoreboard?probe=1   also try every source and report each attempt
- * GET /api/scoreboard?source=stats   use only one source
+ * GET /api/scoreboard                today's games from the first source that answers
+ *                                     (cdn.nba.com, then ESPN, then stats.nba.com)
+ * GET /api/scoreboard?probe=1        also try every source and report each attempt
+ * GET /api/scoreboard?source=espn    use only one source: cdn, espn or stats
  *
  * Responds 502 when no source works, with the attempts showing why.
  */
@@ -14,8 +15,9 @@ export async function GET(request: Request) {
 
   const params = new URL(request.url).searchParams;
   const only = params.get("source");
-  const sources: SourceName[] | undefined =
-    only === "cdn" || only === "stats" ? [only] : undefined;
+  const sources: SourceName[] | undefined = DEFAULT_SOURCES.includes(only as SourceName)
+    ? [only as SourceName]
+    : undefined;
 
   const result = await getScoreboard({ sources, probeAll: params.has("probe") });
 

@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 
-import { getScoreboard, nbaToday, normalizeScoreboard, parseClock, sourceUrl } from "./scoreboard";
+import {
+  getScoreboard,
+  nbaToday,
+  normalizeEspn,
+  normalizeScoreboard,
+  parseClock,
+  sourceUrl,
+} from "./scoreboard";
 
 const RAW = {
   scoreboard: {
@@ -82,28 +89,101 @@ describe("normalizeScoreboard", () => {
   });
 });
 
+const ESPN_RAW = {
+  day: { date: "2026-12-27" },
+  events: [
+    {
+      id: "401910196",
+      date: "2026-12-27T23:00Z",
+      status: { clock: 220, period: 2,
+        type: { state: "in", shortDetail: "3:40 - 2nd" } },
+      competitions: [{ competitors: [
+        { homeAway: "home", score: "42", team: { id: "5", abbreviation: "CLE",
+          location: "Cleveland", name: "Cavaliers" },
+          records: [{ type: "total", summary: "14-17" }, { type: "home", summary: "9-8" }] },
+        { homeAway: "away", score: "46", team: { id: "27", abbreviation: "WSH",
+          location: "Washington", name: "Wizards" },
+          records: [{ type: "total", summary: "12-20" }] },
+      ] }],
+    },
+    {
+      id: "401910195",
+      date: "2026-12-27T20:30Z",
+      status: { clock: 0, period: 4, type: { state: "post", shortDetail: "Final" } },
+      competitions: [{ competitors: [
+        { homeAway: "away", score: "119", team: { id: "25", abbreviation: "OKC",
+          location: "Oklahoma City", name: "Thunder" } },
+        { homeAway: "home", score: "102", team: { id: "10", abbreviation: "HOU",
+          location: "Houston", name: "Rockets" } },
+      ] }],
+    },
+  ],
+};
+
+describe("normalizeEspn", () => {
+  it("maps ESPN games to the same shape as the NBA feeds", () => {
+    const { gameDate, games } = normalizeEspn(ESPN_RAW);
+    expect(gameDate).toBe("2026-12-27");
+    expect(games[0]).toEqual({
+      gameId: "401910196", status: 2, statusText: "3:40 - 2nd", period: 2, clockSeconds: 220,
+      startTimeUTC: "2026-12-27T23:00:00Z",
+      home: { teamId: 1610612739, tricode: "CLE", name: "Cleveland Cavaliers", score: 42,
+        wins: 14, losses: 17 },
+      away: { teamId: 1610612764, tricode: "WAS", name: "Washington Wizards", score: 46,
+        wins: 12, losses: 20 },
+    });
+  });
+  it("finds home and away regardless of order, and drops the clock on finished games", () => {
+    const final = normalizeEspn(ESPN_RAW).games[1];
+    expect([final.home.tricode, final.away.tricode]).toEqual(["HOU", "OKC"]);
+    expect([final.status, final.clockSeconds]).toEqual([3, null]);
+    expect([final.home.wins, final.home.losses]).toEqual([null, null]);
+  });
+  it("rejects responses without events", () => {
+    expect(() => normalizeEspn({ scoreboard: {} })).toThrow(/no events/);
+  });
+});
+
 describe("getScoreboard", () => {
   const now = new Date("2026-12-27T21:00:00Z");
 
-  it("falls back to stats when the cdn is blocked, recording both attempts", async () => {
+  it("uses ESPN when the NBA blocks the request, as in production", async () => {
     const r = await getScoreboard({
       now,
-      fetcher: fakeFetch({ "cdn.nba.com": json({ error: "denied" }, 403), "stats.nba.com": json(RAW) }),
+      fetcher: fakeFetch({ "cdn.nba.com": json({ error: "denied" }, 403), "espn.com": json(ESPN_RAW) }),
     });
-    expect(r.source).toBe("stats");
-    expect(r.games).toHaveLength(2);
+    expect(r.source).toBe("espn");
+    expect(r.games.map((g) => g.home.tricode)).toEqual(["CLE", "HOU"]);
+    // stats.nba.com is never tried, so a blocked request doesn't wait for its timeout
     expect(r.attempts.map((a) => [a.source, a.ok, a.httpStatus])).toEqual([
       ["cdn", false, 403],
-      ["stats", true, 200],
+      ["espn", true, 200],
     ]);
   });
 
+  it("falls back to stats when both cdn and ESPN fail", async () => {
+    const r = await getScoreboard({
+      now,
+      fetcher: fakeFetch({ "cdn.nba.com": json({}, 403), "espn.com": json({}, 500), "stats.nba.com": json(RAW) }),
+    });
+    expect(r.source).toBe("stats");
+    expect(r.attempts.map((a) => a.ok)).toEqual([false, false, true]);
+  });
+
   it("stops at the first working source unless probing", async () => {
-    const fetcher = fakeFetch({ "cdn.nba.com": json(RAW), "stats.nba.com": json(RAW) });
+    const fetcher = fakeFetch({ "cdn.nba.com": json(RAW), "espn.com": json(ESPN_RAW), "stats.nba.com": json(RAW) });
     expect((await getScoreboard({ now, fetcher })).attempts).toHaveLength(1);
     const probed = await getScoreboard({ now, fetcher, probeAll: true });
     expect(probed.source).toBe("cdn");
-    expect(probed.attempts.map((a) => a.ok)).toEqual([true, true]);
+    expect(probed.attempts.map((a) => [a.source, a.ok])).toEqual([
+      ["cdn", true], ["espn", true], ["stats", true],
+    ]);
+  });
+
+  it("can be limited to one source", async () => {
+    const fetcher = fakeFetch({ "espn.com": json(ESPN_RAW) });
+    const r = await getScoreboard({ now, fetcher, sources: ["espn"] });
+    expect(r.attempts.map((a) => a.source)).toEqual(["espn"]);
   });
 
   it("reports network errors and bad bodies when nothing works", async () => {
@@ -114,7 +194,8 @@ describe("getScoreboard", () => {
     expect(r.attempts[1].error).toMatch(/fetch failed/);
   });
 
-  it("asks stats.nba.com for the Eastern date", () => {
+  it("asks each source for the Eastern date", () => {
     expect(sourceUrl("stats", "2026-12-27")).toContain("GameDate=2026-12-27");
+    expect(sourceUrl("espn", "2026-12-27")).toContain("dates=20261227");
   });
 });

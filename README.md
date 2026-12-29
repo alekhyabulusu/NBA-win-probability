@@ -71,7 +71,7 @@ The build checks itself. Final states match the box score in all 4,920 games, an
 cd web && npm install && npm run dev
 ```
 
-`GET /api/scoreboard` returns today's games from `cdn.nba.com`, or from `stats.nba.com` if the CDN refuses; add `?probe=1` to see which sources answer. See [web/README.md](web/README.md) for the API and Vercel deploy steps.
+`GET /api/scoreboard` returns today's games from `cdn.nba.com`, falling back to ESPN and then `stats.nba.com` when the NBA blocks the request; add `?probe=1` to see which sources answer. See [web/README.md](web/README.md) for the API and Vercel deploy steps.
 
 ## Results
 
