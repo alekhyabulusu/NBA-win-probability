@@ -75,6 +75,27 @@ The build checks itself. Final states match the box score in all 4,920 games, an
 
 The notebook is saved with its outputs. To rerun it: `jupyter nbconvert --to notebook --execute --inplace notebooks/01_exploration.ipynb`.
 
+### Train/validation/test split
+
+Every model uses the same split by season, defined once in [src/nbawp/splits.py](src/nbawp/splits.py). Splitting by season (not by row) keeps every play of a game in one split, and later seasons are never used to predict earlier ones.
+
+| Split | Seasons | Games | Game states | Home win rate |
+|---|---|---|---|---|
+| train | 2022-23, 2023-24 | 2,460 | 1,142,073 | 56.2% |
+| validation | 2024-25 | 1,230 | 574,357 | 54.4% |
+| test | 2025-26 | 1,230 | 589,262 | 55.4% |
+
+Tune models on validation. Touch test only once, for the final comparison of all models.
+
+```python
+import duckdb
+from nbawp import splits
+con = duckdb.connect("data/nba.duckdb", read_only=True)
+train = splits.load_split(con, "train", columns=["seconds_remaining", "score_diff", "possession", "home_win"])
+```
+
+`python -m nbawp.splits` prints the table above.
+
 ### Web app
 
 ```bash
