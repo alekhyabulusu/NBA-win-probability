@@ -96,6 +96,20 @@ train = splits.load_split(con, "train", columns=["seconds_remaining", "score_dif
 
 `python -m nbawp.splits` prints the table above.
 
+### Evaluation
+
+[src/nbawp/evaluate.py](src/nbawp/evaluate.py) scores any model's home win probabilities the same way: Brier score, log loss, calibration tables and expected calibration error (ECE). It reports them overall and by game phase: Q1, Q2, Q3, Q4 (before the last 2 minutes), the last 2 minutes, and OT. A model can look fine overall because most plays come early and still be wrong late, where it matters.
+
+```python
+from nbawp import evaluate as ev
+val = splits.load_split(con, "validation", columns=ev.EVAL_COLUMNS + ["score_diff", "seconds_remaining"])
+ev.evaluate(val, p)                          # one row per phase, plus "All"
+ev.compare(val, {"A": p_a, "B": p_b})        # one metric, models side by side
+ev.plot_calibration({"A": ev.calibration(val.home_win, p_a)})
+```
+
+Each row is a game state, so games and stretches with more plays count more. `weight="game"` gives every game the same weight instead. `python -m nbawp.evaluate` scores a constant 56.2% (the training home win rate), the floor any model has to beat: Brier 0.2485 and log loss 0.690 on validation.
+
 ### Web app
 
 ```bash
