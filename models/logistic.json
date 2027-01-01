@@ -1,0 +1,16 @@
+{
+  "intercept": 0.08258770701271209,
+  "coef": [
+    4.788537642850559,
+    0.15320285285411775
+  ],
+  "features": [
+    "score_diff_over_sqrt_time",
+    "sqrt_time_fraction"
+  ],
+  "trained_on": [
+    "2022-23",
+    "2023-24"
+  ],
+  "n_train": 1142073
+}

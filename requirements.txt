@@ -8,6 +8,6 @@ tqdm>=4.66
 jupyter
 matplotlib
 # Week 2-3: modelling (uncomment as needed)
-# scikit-learn
+scikit-learn>=1.10  # alpha= replaced C= in 1.10
 # scipy
 # lightgbm

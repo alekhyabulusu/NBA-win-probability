@@ -110,6 +110,23 @@ ev.plot_calibration({"A": ev.calibration(val.home_win, p_a)})
 
 Each row is a game state, so games and stretches with more plays count more. `weight="game"` gives every game the same weight instead. `python -m nbawp.evaluate` scores a constant 56.2% (the training home win rate), the floor any model has to beat: Brier 0.2485 and log loss 0.690 on validation.
 
+### Baseline A: logistic regression
+
+[src/nbawp/logistic.py](src/nbawp/logistic.py) predicts from the lead and the time left alone:
+
+```
+logit P(home win) = b0 + b1 · lead / √(seconds left + 1) + b2 · √(seconds left / 2880)
+```
+
+Dividing the lead by √time makes the same lead count for more as the clock runs down. It beat a plain lead × time interaction on validation, most clearly in the last 2 minutes (Brier 0.046 vs 0.062, ECE 0.011 vs 0.091). The √time term lets home court matter more when more of the game is left.
+
+| Phase | Q1 | Q2 | Q3 | Q4 | Last 2 min | OT | All |
+|---|---|---|---|---|---|---|---|
+| Brier | 0.232 | 0.197 | 0.149 | 0.095 | 0.046 | 0.143 | 0.165 |
+| ECE | 0.020 | 0.022 | 0.017 | 0.010 | 0.011 | 0.028 | 0.014 |
+
+`python -m nbawp.logistic` fits on train, scores validation and writes the coefficients to [models/logistic.json](models/logistic.json). Predicting needs only those three numbers, not scikit-learn.
+
 ### Web app
 
 ```bash
@@ -120,11 +137,12 @@ cd web && npm install && npm run dev
 
 ## Results
 
-_Coming in Week 2._
+Scored on the validation season (2024-25); lower is better. The test season is held back for the final comparison.
 
 | Model | Brier | Log loss |
 |-------|-------|----------|
-| Logistic (score + time) | – | – |
+| Constant home-win rate (floor) | 0.2485 | 0.690 |
+| Logistic (score + time) | 0.1647 | 0.485 |
 | Elo only | – | – |
 | Logistic + Elo | – | – |
 | Margin distribution | – | – |
